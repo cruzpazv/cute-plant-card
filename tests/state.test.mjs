@@ -209,3 +209,85 @@ test("the art is only redrawn when something changes", () => {
   card.hass = makeHass({ [E]: ago(6.5) });
   assert.notEqual(card._el.art.innerHTML, "untouched");
 });
+
+test("season: flat in summer, longest in midwinter, flipped in the south, none at the equator", () => {
+  const f = (m, d, lat, w = 1.8) => api.seasonFactor(new Date(2026, m - 1, d), lat, w);
+  assert.equal(f(7, 15, 40), 1, "midsummer");
+  assert.equal(f(1, 15, 40), 1.8, "midwinter");
+  assert.ok(Math.abs(f(4, 15, 40) - 1.2) < 0.03, "mid-April");
+  assert.ok(Math.abs(f(10, 15, 40) - 1.2) < 0.03, "mid-October");
+  assert.ok(f(11, 15, 40) > 1.4 && f(11, 15, 40) < 1.5, "mid-November");
+  assert.equal(f(1, 15, -34), 1, "January is summer in the south");
+  assert.ok(f(7, 15, -34) > 1.7, "July is winter in the south");
+  assert.equal(f(1, 15, 0), 1, "no seasons at the equator");
+  assert.equal(f(1, 15, 40, 1), 1, "winter_factor 1 turns it off");
+  assert.equal(f(1, 15, undefined), 1.8, "no location: northern");
+});
+
+test("the season stretches the interval, using the Home Assistant location", () => {
+  const card = mount(api, { entity: E, species: "generic" }, makeHass({ [E]: ago(1) }, { latitude: 40 }));
+  const expected = api.seasonFactor(new Date(), 40, 1.8);
+  assert.equal(card._compute().interval, Math.round(7 * expected * 100) / 100);
+  assert.equal(card._compute().season, expected);
+  if (expected >= 1.1) assert.match(card._el.card.title, /Every \d+ days \(cool season\)/);
+  const off = mount(api, { entity: E, species: "generic", winter_factor: 1 }, makeHass({ [E]: ago(1) }, { latitude: 40 }));
+  assert.equal(off._compute().interval, 7);
+});
+
+test("dry air shortens the interval, humid air lengthens it", () => {
+  const air = (v, extra = {}, more = {}) => state({ species: "generic", sensors: ["sensor.air"], ...extra },
+    { [E]: ago(1), "sensor.air": { state: v, attributes: { device_class: "humidity", unit_of_measurement: "%" } }, ...more });
+  assert.equal(air(30).r.interval, 6.3);
+  assert.equal(air(50).r.interval, 7);
+  assert.equal(air(80).r.interval, 7.7);
+  assert.match(air(30).el.card.title, /Every 6 days \(dry air\)/);
+  const outside = state({ species: "generic", outdoor: true, weather_entity: "weather.casa" },
+    { [E]: ago(1), "weather.casa": { state: "sunny", attributes: { temperature: 20, humidity: 85 } } });
+  assert.equal(outside.r.interval, 7.7, "outdoors the weather's humidity counts");
+  const inside = state({ species: "generic", weather_entity: "weather.casa" },
+    { [E]: ago(1), "weather.casa": { state: "sunny", attributes: { temperature: 20, humidity: 85 } } });
+  assert.equal(inside.r.interval, 7, "indoors it doesn't");
+});
+
+const soil = (v, config, last = ago(1)) => state({ sensors: ["sensor.soil"], ...config },
+  { [E]: last, "sensor.soil": { state: v, attributes: { device_class: "moisture", unit_of_measurement: "%" } } });
+
+test("dry soil means water now, whatever the countdown says", () => {
+  const { r, el } = soil(12, { species: "generic" });
+  assert.equal(r.status, "water");
+  assert.equal(r.mood, "sad");
+  assert.equal(r.d, 1);
+  assert.equal(el.chip.textContent, "Today!");
+  assert.equal(el.sub.textContent, "Dry soil (12%): time to water!");
+  assert.equal(soil(12, { species: "generic" }, "unknown").r.status, "water", "even with no watering logged");
+  assert.equal(soil(12, { species: "generic", moisture_dry: 10 }).r.status, "ok", "threshold is configurable");
+  assert.equal(soil(25, { species: "generic" }).r.status, "ok");
+});
+
+test("each plant type has its own idea of dry soil", () => {
+  const cactus = soil(12, { species: "cactus" });
+  assert.equal(cactus.r.status, "ok", "12% is fine for a cactus");
+  assert.doesNotMatch(cactus.el.bubbles.innerHTML, /warn/, "and its chip isn't red");
+  assert.equal(soil(25, { species: "fern" }).r.status, "water", "25% is dry for a fern");
+  assert.match(soil(25, { species: "fern" }).el.bubbles.innerHTML, /class="bubble warn"/);
+});
+
+test("moist soil makes an overdue plant wait", () => {
+  const { r, el } = soil(60, { species: "generic" }, ago(9));
+  assert.equal(r.status, "soon");
+  assert.equal(r.mood, "ok");
+  assert.equal(el.chip.textContent, "1d");
+  assert.equal(el.sub.textContent, "Soil still moist (60%): wait a bit");
+  assert.equal(soil(40, { species: "generic" }, ago(9)).r.status, "water", "in between, the countdown decides");
+  const es = mount(api, { entity: E, species: "generic", sensors: ["sensor.soil"] }, makeHass({ [E]: ago(1), "sensor.soil": { state: 8, attributes: { device_class: "moisture" } } }, { language: "es" }));
+  assert.equal(es._el.sub.textContent, "Tierra seca (8%): ¡toca regar!");
+});
+
+test("potted palms: every 3 days in summer, about once a week in winter", () => {
+  assert.equal(api.SPECIES.palm.interval, 3);
+  assert.equal(3 * api.seasonFactor(new Date(2026, 0, 15), 40, api.SPECIES.palm.winter), 7.5);
+  const palm = mount(api, { entity: E, species: "palm" }, makeHass({ [E]: ago(1) }, { latitude: 40 }));
+  assert.equal(palm._compute().season, api.seasonFactor(new Date(), 40, 2.5));
+  const set = mount(api, { entity: E, species: "palm", winter_factor: 1.2 }, makeHass({ [E]: ago(1) }, { latitude: 40 }));
+  assert.equal(set._compute().season, api.seasonFactor(new Date(), 40, 1.2), "winter_factor beats the plant type");
+});

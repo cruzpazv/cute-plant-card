@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const VERSION = "0.2.3";
+const VERSION = "0.3.0";
 const TAG = "cute-plant-card";
 const DAY = 864e5;
 const PERENUAL = "https://perenual.com/api/v2";
@@ -41,17 +41,19 @@ const pt = (x, y) => `${r2(x)},${r2(y)}`;
 /* ── species ─────────────────────────────────────────────────────────── */
 
 // interval: days between waterings; light: 1 shade, 2 part shade, 3 full sun
+// interval: days in summer. winter: how much longer in midwinter (default 1.8); potted palms dry out fast in summer, slow right down in winter.
+// moist: soil moisture % [dry below, still moist from] as a plant probe (Mi Flora and the like) reads it
 const SPECIES = {
-  generic: { interval: 7, light: 2, green: "#5cbf6b" },
-  monstera: { interval: 7, light: 2, green: "#3fa35b" },
-  palm: { interval: 6, light: 2, green: "#57b064" },
-  pothos: { interval: 7, light: 1, green: "#66c06a" },
-  fern: { interval: 3, light: 1, green: "#6cc26a" },
-  snake: { interval: 14, light: 1, green: "#3f8a55", accent: "#d8d36a" },
-  succulent: { interval: 14, light: 3, green: "#86c4a0", accent: "#ee95a8" },
-  cactus: { interval: 21, light: 3, green: "#5aa86a", accent: "#ff8fb1" },
-  herb: { interval: 3, light: 3, green: "#62c25a" },
-  flower: { interval: 4, light: 3, green: "#5cb865", accent: "#ff8fb1" },
+  generic: { interval: 7, moist: [20, 50], light: 2, green: "#5cbf6b" },
+  monstera: { interval: 7, moist: [20, 50], light: 2, green: "#3fa35b" },
+  palm: { interval: 3, winter: 2.5, moist: [20, 50], light: 2, green: "#57b064" },
+  pothos: { interval: 7, moist: [15, 45], light: 1, green: "#66c06a" },
+  fern: { interval: 3, moist: [30, 60], light: 1, green: "#6cc26a" },
+  snake: { interval: 14, moist: [10, 35], light: 1, green: "#3f8a55", accent: "#d8d36a" },
+  succulent: { interval: 14, moist: [10, 35], light: 3, green: "#86c4a0", accent: "#ee95a8" },
+  cactus: { interval: 21, moist: [7, 30], light: 3, green: "#5aa86a", accent: "#ff8fb1" },
+  herb: { interval: 3, moist: [25, 55], light: 3, green: "#62c25a" },
+  flower: { interval: 4, moist: [25, 55], light: 3, green: "#5cb865", accent: "#ff8fb1" },
 };
 
 // matched against the Perenual name, the search text and the card name
@@ -437,6 +439,20 @@ function plantSVG(p) {
   return out;
 }
 
+/**
+ * How much longer to wait between waterings at this time of year: 1 through summer and late spring,
+ * rising through autumn to `winter` in midwinter. Flipped south of the equator, weaker in the tropics
+ * (none within 10° of the equator, full from 35°). No latitude: northern, full.
+ */
+function seasonFactor(date, latitude, winter) {
+  const w = Number(winter);
+  if (!(w > 1)) return 1;
+  const lat = Number.isFinite(Number(latitude)) && latitude !== null && latitude !== "" ? Number(latitude) : 40;
+  const doy = (date - new Date(date.getFullYear(), 0, 1)) / DAY;
+  const k = ((1 - Math.cos((2 * Math.PI * (doy - 196 + (lat < 0 ? 182.5 : 0))) / 365.25)) / 2) ** 2; // 0 mid-July … 1 mid-January
+  return r2(1 + (w - 1) * clamp((Math.abs(lat) - 10) / 25) * k);
+}
+
 /* ── card element ── (everything above is pure and drawable without a DOM) */
 
 const T = {
@@ -448,7 +464,10 @@ const T = {
       heat: "Scorching hot and thirsty: water it now!",
       overdue: (n) => `Time to water! (${n} ${n === 1 ? "day" : "days"} late)`,
       in: (n) => `Water in ${n} ${n === 1 ? "day" : "days"}`,
+      dry: (v) => `Dry soil (${v}%): time to water!`,
+      moist: (v) => `Soil still moist (${v}%): wait a bit`,
     },
+    why: { hot: "hot", cold: "cold", season: "cool season", dry_air: "dry air", humid_air: "humid air" },
     chip_today: "Today!",
     rained: "It has rained since the last watering",
     hot: "Hot weather: water more often",
@@ -466,7 +485,7 @@ const T = {
       auto: "Automatic (from name)", generic: "Generic", monstera: "Monstera", palm: "Palm", pothos: "Pothos / trailing",
       fern: "Fern", snake: "Snake plant", succulent: "Succulent", cactus: "Cactus", herb: "Herb", flower: "Flowering",
     },
-    sections: { weather: "Weather and rain", perenual: "Perenual (species data)", look: "Look and behaviour", sensors: "Plant sensors" },
+    sections: { weather: "Weather, rain and season", perenual: "Perenual (species data)", look: "Look and behaviour", sensors: "Plant sensors" },
     labels: {
       entity: "Watering entity", name: "Name", species: "Plant type", interval: "Water every (days)",
       outdoor: "Outdoors (rain counts)", rain_entity: "Last rain entity", weather_entity: "Weather entity",
@@ -474,6 +493,7 @@ const T = {
       days_entity: "Days-left sensor (optional)", perenual_api_key: "Perenual API key", perenual_query: "Species to look up",
       perenual_id: "Perenual species ID", leaf_color: "Leaves", pot_color: "Pot", flower_color: "Flower",
       show_name: "Show name", show_light: "Show light needs", confirm: "Ask before watering",
+      winter_factor: "Winter: water less (×)", moisture_dry: "Dry soil below (%)", moisture_wet: "Moist soil from (%)",
       device_id: "Sensor device", plant_entity: "Plant entity", sensors: "Sensors", show_bubbles: "Show sensor bubbles", max_bubbles: "Max bubbles",
     },
     helpers: {
@@ -483,6 +503,8 @@ const T = {
       days_entity: "If you already have a sensor with the days left, the card uses it as is.",
       perenual_query: "Common or scientific name. Fetched once and cached for 30 days.",
       device_id: "Every sensor of the device (e.g. a Mi Flora) becomes a bubble.",
+      winter_factor: "How much longer to wait in midwinter. Empty: from the plant type (×1.8, palms ×2.5). 1 = the same all year. Follows the hemisphere of your Home Assistant location.",
+      moisture_dry: "With a soil moisture sensor, the soil has the last word. Empty: from the plant type.",
     },
   },
   es: {
@@ -493,7 +515,10 @@ const T = {
       heat: "¡Hace mucho calor y tiene sed: riégala ya!",
       overdue: (n) => `¡Toca regar! (${n} ${n === 1 ? "día" : "días"} de retraso)`,
       in: (n) => `Regar en ${n} ${n === 1 ? "día" : "días"}`,
+      dry: (v) => `Tierra seca (${v}%): ¡toca regar!`,
+      moist: (v) => `La tierra sigue húmeda (${v}%): espera un poco`,
     },
+    why: { hot: "calor", cold: "frío", season: "época fresca", dry_air: "aire seco", humid_air: "aire húmedo" },
     chip_today: "¡Hoy!",
     rained: "Ha llovido desde el último riego",
     hot: "Hace calor: riego más frecuente",
@@ -511,7 +536,7 @@ const T = {
       auto: "Automático (por el nombre)", generic: "Genérica", monstera: "Monstera", palm: "Palmera", pothos: "Potus / colgante",
       fern: "Helecho", snake: "Sansevieria", succulent: "Suculenta", cactus: "Cactus", herb: "Aromática", flower: "Con flor",
     },
-    sections: { weather: "Clima y lluvia", perenual: "Perenual (datos de la especie)", look: "Aspecto y comportamiento", sensors: "Sensores de la planta" },
+    sections: { weather: "Clima, lluvia y estación", perenual: "Perenual (datos de la especie)", look: "Aspecto y comportamiento", sensors: "Sensores de la planta" },
     labels: {
       entity: "Entidad de riego", name: "Nombre", species: "Tipo de planta", interval: "Regar cada (días)",
       outdoor: "Exterior (cuenta la lluvia)", rain_entity: "Entidad de última lluvia", weather_entity: "Entidad del tiempo",
@@ -519,6 +544,7 @@ const T = {
       days_entity: "Sensor de días restantes (opcional)", perenual_api_key: "Clave API de Perenual", perenual_query: "Especie a buscar",
       perenual_id: "ID de especie en Perenual", leaf_color: "Hojas", pot_color: "Maceta", flower_color: "Flor",
       show_name: "Mostrar nombre", show_light: "Mostrar necesidad de luz", confirm: "Confirmar antes de regar",
+      winter_factor: "Invierno: regar menos (×)", moisture_dry: "Tierra seca por debajo de (%)", moisture_wet: "Tierra húmeda desde (%)",
       device_id: "Dispositivo sensor", plant_entity: "Entidad plant", sensors: "Sensores", show_bubbles: "Mostrar burbujas de sensores", max_bubbles: "Máximo de burbujas",
     },
     helpers: {
@@ -528,6 +554,8 @@ const T = {
       days_entity: "Si ya tienes un sensor con los días que faltan, la tarjeta lo usa tal cual.",
       perenual_query: "Nombre común o científico. Se consulta una vez y se guarda 30 días.",
       device_id: "Cada sensor del dispositivo (p. ej. un Mi Flora) sale como burbuja.",
+      winter_factor: "Cuánto más se espacia el riego en pleno invierno. Vacío: según el tipo de planta (×1.8, palmeras ×2.5). 1 = igual todo el año. Sigue el hemisferio de la ubicación de Home Assistant.",
+      moisture_dry: "Con sensor de humedad de la tierra, manda la tierra. Vacío: según el tipo de planta.",
     },
   },
 };
@@ -705,6 +733,7 @@ const SCHEMA = (t) => [
       { name: "hot_temperature", selector: { number: { min: 15, max: 45, mode: "box" } } },
       { name: "cold_temperature", selector: { number: { min: -10, max: 20, mode: "box" } } },
     ] },
+    { name: "winter_factor", selector: { number: { min: 1, max: 3, step: 0.1, mode: "box" } } },
     { name: "days_entity", selector: { entity: { domain: ["sensor", "input_number", "number"] } } },
   ] },
   { type: "expandable", name: "", flatten: true, title: t.sections.perenual, icon: "mdi:flower", schema: [
@@ -719,6 +748,10 @@ const SCHEMA = (t) => [
     { type: "grid", name: "", flatten: true, schema: [
       { name: "show_bubbles", selector: { boolean: {} } },
       { name: "max_bubbles", selector: { number: { min: 1, max: 8, mode: "box" } } },
+    ] },
+    { type: "grid", name: "", flatten: true, schema: [
+      { name: "moisture_dry", selector: { number: { min: 0, max: 100, mode: "box" } } },
+      { name: "moisture_wet", selector: { number: { min: 0, max: 100, mode: "box" } } },
     ] },
   ] },
   { type: "expandable", name: "", flatten: true, title: t.sections.look, icon: "mdi:palette", schema: [
@@ -873,7 +906,10 @@ class CutePlantCard extends HTMLElement {
     let factor = 1;
     if (temp != null && temp >= c.hot_temperature) factor = temp >= c.hot_temperature + 5 ? 0.6 : 0.75;
     else if (temp != null && temp <= c.cold_temperature) factor = 1.3;
-    const interval = Math.max(1, base * factor);
+    const season = seasonFactor(new Date(now), this._hass.config?.latitude, Number(c.winter_factor) || sp.winter || 1.8);
+    const air = sensors.find((b) => b.type === "humidity")?.v ?? (c.outdoor && c.weather_entity ? this._num(c.weather_entity, "humidity") : null);
+    const humid = air == null ? 1 : air < 35 ? 0.9 : air > 70 ? 1.1 : 1;
+    const interval = Math.max(1, base * factor * season * humid);
     const raining = !!(c.outdoor && c.weather_entity && RAINY.includes(this._hass.states[c.weather_entity]?.state));
     const last = this._ts(c.entity);
     const rainTs = c.outdoor ? this._ts(c.rain_entity) : null;
@@ -892,6 +928,13 @@ class CutePlantCard extends HTMLElement {
     }
     if (eff) elapsed = (now - eff) / DAY;
 
+    // a soil moisture sensor has the last word: dry soil needs water now, moist soil can wait
+    const soilV = raining ? null : sensors.find((b) => b.type === "moisture")?.v ?? null;
+    const moist = [Number(c.moisture_dry) || sp.moist[0], Number(c.moisture_wet) || sp.moist[1]];
+    let soil = null;
+    if (soilV != null && soilV < moist[0] && (daysLeft == null || daysLeft > 0)) [soil, daysLeft, h] = ["dry", 0, 0];
+    else if (soilV != null && soilV >= moist[1] && daysLeft != null && daysLeft <= 0) [soil, daysLeft, h] = ["moist", 1, 0.5];
+
     let status, mood;
     if (daysLeft == null) [status, mood] = ["unknown", "sleep"];
     else if (raining) [status, mood] = ["rain", "rain"];
@@ -904,7 +947,7 @@ class CutePlantCard extends HTMLElement {
     const d = status === "water" ? 1 : status === "unknown" ? 0.2 : r2(1 - h);
     return {
       sensors: c.show_bubbles === false ? [] : sensors.slice(0, Number(c.max_bubbles) || 4),
-      kind, base: r2(base), interval: r2(interval), factor, temp, light: pe?.light || { min: sp.light, max: sp.light },
+      kind, base: r2(base), interval: r2(interval), factor, season, humid, air, temp, soil, soilV, moist, light: pe?.light || { min: sp.light, max: sp.light },
       last, rainTs, rained, raining, daysLeft, d, status, mood, wet: elapsed != null && elapsed < 0.25 && !raining,
     };
   }
@@ -957,6 +1000,7 @@ class CutePlantCard extends HTMLElement {
     const status = r.mood === "heat" ? t.status.heat
       : r.status === "unknown" ? t.status.unknown
       : r.status === "rain" ? t.status.raining
+      : r.soil ? t.status[r.soil](Math.round(r.soilV))
       : r.daysLeft < 0 ? t.status.overdue(-r.daysLeft)
       : r.daysLeft === 0 ? t.status.today
       : t.status.in(r.daysLeft);
@@ -977,7 +1021,8 @@ class CutePlantCard extends HTMLElement {
     const lang = langOf(this._hass);
     el.bubbles.innerHTML = r.sensors.map((b) => {
       const B = BUBBLE[b.type];
-      const warn = !/f/i.test(b.unit) && ((B.lo != null && b.v < B.lo) || (B.hi != null && b.v > B.hi));
+      const lo = b.type === "moisture" ? r.moist[0] : B.lo; // dry for this plant, not in general
+      const warn = !/f/i.test(b.unit) && ((lo != null && b.v < lo) || (B.hi != null && b.v > B.hi));
       const color = warn ? "var(--error-color,#e5533d)" : B.color;
       return `<button type="button" class="bubble${warn ? " warn" : ""}" style="--c:${color}" data-id="${esc(b.id)}" title="${esc(`${b.name}: ${b.v} ${b.unit}`)}"><svg viewBox="0 0 24 24" fill="currentColor">${B.icon}</svg><span>${esc(fmtBubble(b, lang))}</span></button>`;
     }).join("");
@@ -986,7 +1031,8 @@ class CutePlantCard extends HTMLElement {
 
     const lines = [name, status];
     if (r.last) lines.push(`${t.last}: ${new Date(r.last).toLocaleString(langOf(this._hass), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`);
-    lines.push(t.every(Math.round(r.interval)) + (r.factor !== 1 ? ` (${r.factor < 1 ? t.hot : t.cold})` : ""));
+    const why = [r.factor < 1 && t.why.hot, r.factor > 1 && t.why.cold, r.season >= 1.1 && t.why.season, r.humid < 1 && t.why.dry_air, r.humid > 1 && t.why.humid_air].filter(Boolean);
+    lines.push(t.every(Math.round(r.interval)) + (why.length ? ` (${why.join(", ")})` : ""));
     if (r.light) lines.push(`${t.light_label}: ${lightTxt}`);
     for (const b of r.sensors) lines.push(`${b.name}: ${fmtBubble(b, lang)}`);
     if (this._pe?.error) lines.push(`${t.perenual_error} (${this._pe.error})`);

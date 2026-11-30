@@ -44,9 +44,9 @@
     };
     const flora = { moisture: [Math.max(5, 55 - days * 6), "moisture", "%"], temperature: [document.getElementById("hot").checked ? 31 : 21.4, "temperature", "°C"], illuminance: [8400, "illuminance", "lx"], conductivity: [920, "conductivity", "µS/cm"], battery: [76, "battery", "%"] };
     for (const [k, [v, dc, u]] of Object.entries(flora)) states[`sensor.flora_${k}`] = { state: String(v), attributes: { device_class: dc, unit_of_measurement: u, friendly_name: `Mi Flora ${k}` } };
-    for (const k of KINDS) states[`input_button.${k}`] = { state: new Date(watered[k] || Date.now() - days * D * (k === "cactus" || k === "snake" || k === "succulent" ? 2 : 1) * (k === "fern" || k === "herb" || k === "flower" ? 0.5 : 1)).toISOString(), attributes: {} };
+    for (const k of KINDS) states[`input_button.${k}`] = { state: new Date(watered[k] || Date.now() - days * D * (k === "cactus" || k === "snake" || k === "succulent" ? 2 : 1) * (k === "fern" || k === "herb" || k === "flower" || k === "palm" ? 0.5 : 1)).toISOString(), attributes: {} };
     return {
-      states, entities: REG, locale: { language: "es" },
+      states, entities: REG, locale: { language: "es" }, config: { latitude: 0 }, // no seasons: the slider is the whole story
       callService: async (dom, svc, data) => { watered[data.entity_id.split(".")[1]] = Date.now(); update(); },
     };
   };

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- **Seasons.** Waterings space out through autumn and winter: the interval is the summer figure, stretched up to `winter_factor` (default ×1.8) in midwinter. Follows the Home Assistant location: flipped in the southern hemisphere, none near the equator. `winter_factor: 1` turns it off.
+- **Palms** follow potted-palm care: every 3 days in summer (was 6) and a stronger winter slowdown (×2.5), so about once a week in midwinter.
+- **Air humidity.** Dry air (under 35 %) waters 10 % more often, humid air (over 70 %) 10 % less. From a humidity sensor chip, or outdoors from the weather entity.
+- **Soil moisture has the last word.** With a soil moisture sensor, dry soil means "water now" whatever the countdown says, and moist soil makes an overdue plant wait. Thresholds per plant type (a cactus is fine at 12 %, a fern isn't), adjustable with `moisture_dry` and `moisture_wet`. The moisture chip turns red at the plant's own dry level.
+- The tooltip says why the interval changed, such as "(cool season, dry air)".
+
 ## 0.2.3
 
 - Halfway to watering the plant still has all its leaves: they start falling once it is 60 % dry (was 40 %), and the falling-leaf animation starts with the first one.

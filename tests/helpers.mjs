@@ -13,7 +13,7 @@ export const flush = async () => { for (let i = 0; i < 5; i++) await new Promise
 
 const EXPOSE = [
   "plantSVG", "palette", "resolveKind", "perenualInterval", "perenualLight", "sensorType", "fmtBubble",
-  "toHex", "T", "SPECIES", "BUBBLE", "ICON", "CAN", "SCHEMA", "DEFAULTS", "VERSION", "TAG", "CutePlantCard", "CutePlantCardEditor",
+  "toHex", "seasonFactor", "T", "SPECIES", "BUBBLE", "ICON", "CAN", "SCHEMA", "DEFAULTS", "VERSION", "TAG", "CutePlantCard", "CutePlantCardEditor",
 ];
 
 export class FakeEl {
@@ -61,14 +61,15 @@ export function load({ fetch, storage = new Map(), language = "en" } = {}) {
 }
 
 /** A hass object. States may be given as plain values or as {state, attributes}. */
-export function makeHass(states = {}, { entities = {}, language = "en" } = {}) {
+// latitude 0 = no seasons, so intervals in tests don't depend on the date they run
+export function makeHass(states = {}, { entities = {}, language = "en", latitude = 0 } = {}) {
   const calls = [];
   const norm = (v) => (v && typeof v === "object" && "state" in v
     ? { attributes: {}, last_changed: new Date().toISOString(), ...v, state: String(v.state) }
     : { state: String(v), attributes: {}, last_changed: new Date().toISOString() });
   return {
     states: Object.fromEntries(Object.entries(states).map(([id, v]) => [id, norm(v)])),
-    entities, locale: { language }, calls,
+    entities, locale: { language }, config: { latitude }, calls,
     callService: async (...args) => { calls.push(args); },
   };
 }

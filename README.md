@@ -24,7 +24,8 @@ It takes the default size of a 3 × 2 tile in the sections view. Tap the card to
 - **6 moods**: happy (with sparkles right after watering), fine, tired (sweating, with a leaf falling), sad (crying, leaves on the floor), scorched (✕ ✕ eyes and an O mouth under a blazing sun, when it is hot and the plant needs water), and asleep (no watering logged yet).
 - **Sensor chips.** Readings from a plant probe (such as a Mi Flora) show as small chips in the top row, styled like the days chip: soil moisture, temperature, air humidity, light, conductivity, battery, and any other numeric sensor. Chips never overlap: the ones that don't fit are left out, and the plant moves down to make room. A chip turns red when its value is out of range. Tap a chip to open that sensor.
 - **Rain-aware for outdoor plants.** Rain since the last watering resets the countdown, and while the weather entity reports rain the card says there's no need to water.
-- **Temperature-aware.** In hot weather the countdown gets shorter; in cold weather it gets longer.
+- **Season, temperature and humidity aware.** Waterings space out through autumn and winter (following your hemisphere), get closer in hot weather and dry air, and further apart in cold weather and humid air.
+- **Soil moisture sensors have the last word.** With a soil probe, dry soil means "water now" whatever the countdown says, and moist soil makes an overdue plant wait. What counts as dry depends on the plant type: 12 % is thirsty for a fern but fine for a cactus.
 - **Perenual** (optional): looks up the species' watering frequency and light needs, and caches the result for 30 days.
 - Visual editor, English and Spanish UI, light and dark themes, and `prefers-reduced-motion`.
 
@@ -63,6 +64,7 @@ name: Monstera Salón
 | `temperature_entity` | | A temperature sensor; takes priority over the weather entity's temperature. |
 | `hot_temperature` | `28` | At or above this temperature the interval is multiplied by ×0.75; at 5° above it, by ×0.6. |
 | `cold_temperature` | `12` | At or below this temperature the interval is multiplied by ×1.3. |
+| `winter_factor` | per species | How much longer to wait between waterings in midwinter (see [How the countdown works](#how-the-countdown-works)): ×1.8, palms ×2.5. `1` keeps the same interval all year. |
 | `days_entity` | | A sensor whose state is the number of days left. If it's set, the card shows that value instead of calculating its own. |
 | `perenual_api_key` | | Free key from [perenual.com/docs/api](https://perenual.com/docs/api). |
 | `perenual_query` | | Name to search for, such as `monstera deliciosa`. The card uses the first result. |
@@ -73,6 +75,8 @@ name: Monstera Salón
 | `sensors` | | A list of sensor entity IDs to show as chips, in addition to the above. |
 | `show_bubbles` | `true` | Sensor chips in the top row. |
 | `max_bubbles` | `4` | Most chips to show. On narrow cards fewer fit; hover the card to see every reading. |
+| `moisture_dry` | per species | With a soil moisture sensor: below this % it's time to water, whatever the countdown says. Its chip turns red too. |
+| `moisture_wet` | per species | At or above this %, an overdue plant waits: "Soil still moist", 1 day left. |
 | `show_name` | `true` | |
 | `show_light` | `true` | Light-needs badge: ☀ full sun, ⛅ part shade, ☁ shade. |
 | `confirm` | `true` | Ask "Watered it?" before logging. |
@@ -133,11 +137,31 @@ perenual_query: chamaedorea elegans
 ## How the countdown works
 
 ```
-interval   = interval option, else Perenual, else plant-type default
+interval   = interval option, else Perenual, else plant-type default   (the summer figure)
              × 0.75 or 0.6 if hot, × 1.3 if cold
+             × season: 1 in summer … winter_factor (1.8, palms 2.5) in midwinter
+             × 0.9 in dry air (under 35 %), × 1.1 in humid air (over 70 %)
 last       = most recent of: last watering, last rain (outdoors only)
 days left  = ceil(interval − days since last)
+then       a soil moisture sensor, if there is one, has the last word (see below)
 ```
+
+**Season.** The curve stays flat through late spring and summer and climbs through autumn: about ×1.2 in mid-April and mid-October, ×1.45 in mid-March and mid-November, and `winter_factor` in mid-January. It follows your Home Assistant location: flipped in the southern hemisphere, weaker in the tropics (none within 10° of the equator, full from 35°). A monstera at 7 days in summer waits about 13 in midwinter. A potted palm, which dries out fast in summer and slows right down in winter, goes from every 3 days to about every 7–8.
+
+**Air humidity** comes from a humidity sensor chip, else (outdoors only) the weather entity's `humidity`.
+
+**Soil moisture.** With a soil moisture sensor (a chip of that type, or a `plant` entity's `moisture`), below `moisture_dry` the plant needs water now ("Dry soil"), and at or above `moisture_wet` an overdue countdown waits ("Soil still moist", 1 day left). In between, the countdown decides. While it rains outdoors, the soil reading is ignored. Defaults per plant type, in % as a Mi Flora reads it:
+
+| Type | Dry below | Moist from |
+|---|---|---|
+| cactus | 7 | 30 |
+| succulent, snake | 10 | 35 |
+| pothos | 15 | 45 |
+| generic, monstera, palm | 20 | 50 |
+| herb, flower | 25 | 55 |
+| fern | 30 | 60 |
+
+The tooltip says why the interval changed, for example "Every 13 days (cool season, dry air)".
 
 How healthy the plant looks is the fraction of the interval that's left. When there's 1 day left the chip turns amber; at 0 days it turns red and the plant looks sad. If the plant needs water and the temperature is at or above `hot_temperature`, it looks scorched instead.
 
@@ -157,7 +181,7 @@ The temperature comes from `temperature_entity`, else the weather entity, else a
 
 ### En español
 
-Tarjeta con una planta cuqui en su maceta: recién regada está verde, erguida y contenta. Con los días se va apagando, se le caen las hojas, y cuando toca regar pone cara triste; si además hace mucho calor, ojos ✕ ✕, boca en O y un sol. Los sensores de la planta (humedad, temperatura, luz…) salen como chips en la fila de arriba. Tiene 10 tipos de planta y tiene en cuenta la lluvia (en exterior) y la temperatura. Con Perenual (opcional) saca cada cuánto hay que regar la especie y cuánta luz necesita. El editor visual está en castellano. Tamaño por defecto: 3 × 2. Toca para registrar un riego; mantén pulsado para ver la entidad.
+Tarjeta con una planta cuqui en su maceta: recién regada está verde, erguida y contenta. Con los días se va apagando, se le caen las hojas, y cuando toca regar pone cara triste; si además hace mucho calor, ojos ✕ ✕, boca en O y un sol. Los sensores de la planta (humedad, temperatura, luz…) salen como chips en la fila de arriba. Tiene 10 tipos de planta y tiene en cuenta la lluvia (en exterior), la temperatura, la época del año (en otoño e invierno se riega menos, según tu hemisferio) y la humedad del aire. Si tienes sensor de humedad de la tierra, manda la tierra: seca = toca regar, húmeda = espera. Con Perenual (opcional) saca cada cuánto hay que regar la especie y cuánta luz necesita. El editor visual está en castellano. Tamaño por defecto: 3 × 2. Toca para registrar un riego; mantén pulsado para ver la entidad.
 
 ## License
 
