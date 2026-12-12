@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- **Telegram reminders.** New automation blueprint (`blueprints/automation/cute-plant-card/watering_reminder.yaml`): a daily message while a plant needs water, worked out like the card's countdown (season, heat and cold, air humidity, rain, soil moisture). Buttons: ✅ Watered logs the watering, 💧 Still has water puts the reminder off.
+- **"Still has water".** New `snooze_entity` (an `input_datetime`) and `snooze_days` (default 2). A 💧 button in the watering question puts watering off while the saucer or reservoir still has water, and the card says "Still has water: check again in 2 days". It beats a dry soil reading. `tap_action` / `hold_action` can be `snooze`. The blueprint shares the same helper.
+
 ## 0.3.0
 
 - **Seasons.** Waterings space out through autumn and winter: the interval is the summer figure, stretched up to `winter_factor` (default ×1.8) in midwinter. Follows the Home Assistant location: flipped in the southern hemisphere, none near the equator. `winter_factor: 1` turns it off.

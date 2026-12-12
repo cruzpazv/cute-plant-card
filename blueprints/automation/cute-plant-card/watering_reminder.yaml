@@ -1,0 +1,383 @@
+blueprint:
+  name: Cute Plant Card · watering reminder
+  description: >-
+    A daily Telegram reminder while a plant needs water, worked out like the
+    [Cute Plant Card](https://github.com/cruzpazv/cute-plant-card) countdown: the interval
+    stretched by the season and adjusted for heat, cold and air humidity, rain for outdoor
+    plants, and a soil moisture sensor having the last word.
+
+
+    The message has two buttons: **✅ Watered** logs the watering (presses the watering
+    entity), and **💧 Still has water** puts the reminder off for a few days through the
+    snooze helper. Give the card the same helper (`snooze_entity`) and both stay in step.
+
+
+    One automation per plant.
+  domain: automation
+  source_url: https://github.com/cruzpazv/cute-plant-card/blob/main/blueprints/automation/cute-plant-card/watering_reminder.yaml
+  homeassistant:
+    min_version: 2024.11.0
+  input:
+    plant:
+      name: Plant
+      icon: mdi:sprout
+      input:
+        plant_name:
+          name: Name
+          description: As it shows in the message, such as "La monstera".
+          selector:
+            text: {}
+        watering_entity:
+          name: Watering entity
+          description: The card's `entity`, the last watering (input_button, button, input_datetime or timestamp sensor).
+          selector:
+            entity:
+              filter:
+                - domain: [input_button, button, input_datetime, sensor]
+        interval:
+          name: Water every (days, in summer)
+          description: >-
+            The card's interval: the `interval` option, else the plant type's default
+            (generic and monstera 7, palm 3, fern and herb 3, flower 4, snake and succulent 14, cactus 21).
+          default: 7
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 0.5
+              mode: box
+        winter_factor:
+          name: "Winter: water less (×)"
+          description: How much longer to wait in midwinter, as in the card (1.8; palms 2.5). 1 = the same all year.
+          default: 1.8
+          selector:
+            number:
+              min: 1
+              max: 3
+              step: 0.1
+              mode: box
+        days_entity:
+          name: Days-left sensor (optional)
+          description: If you have a sensor with the days left, it's used as is.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: [sensor, input_number, number]
+    conditions:
+      name: Weather and sensors (optional)
+      icon: mdi:weather-partly-rainy
+      collapsed: true
+      input:
+        temperature_entity:
+          name: Temperature
+          description: A temperature sensor, or a weather entity (its temperature).
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: [sensor, weather]
+        hot_temperature:
+          name: Hot from (°)
+          default: 28
+          selector:
+            number:
+              min: 15
+              max: 45
+              mode: box
+        cold_temperature:
+          name: Cold below (°)
+          default: 12
+          selector:
+            number:
+              min: -10
+              max: 20
+              mode: box
+        humidity_entity:
+          name: Air humidity
+          description: A humidity sensor, or (outdoors) a weather entity. Under 35 % waters 10 % more often, over 70 % 10 % less.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: [sensor, weather]
+        moisture_entity:
+          name: Soil moisture
+          description: Below "dry" it's time to water whatever the countdown says; at or above "moist" an overdue plant waits.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        moisture_dry:
+          name: Dry soil below (%)
+          description: As in the card (generic 20, cactus 7, succulent and snake 10, pothos 15, herb and flower 25, fern 30).
+          default: 20
+          selector:
+            number:
+              min: 0
+              max: 100
+              mode: box
+        moisture_wet:
+          name: Moist soil from (%)
+          default: 50
+          selector:
+            number:
+              min: 0
+              max: 100
+              mode: box
+        rain_entity:
+          name: Last rain (outdoor plants)
+          description: An input_datetime or timestamp sensor. Rain since the last watering counts as watering.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: [input_datetime, sensor]
+        weather_entity:
+          name: Weather (outdoor plants)
+          description: While it rains there's no reminder.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: weather
+    reminder:
+      name: Reminder
+      icon: mdi:send
+      input:
+        reminder_time:
+          name: Time
+          description: Checked once a day at this time; the reminder repeats every day until the plant is watered or put off.
+          default: "09:00:00"
+          selector:
+            time: {}
+        snooze_entity:
+          name: '"Still has water" helper'
+          description: >-
+            An input_datetime with date and time (Settings → Devices & services → Helpers).
+            Without it there's no 💧 button. Use the same one as the card's `snooze_entity`.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: input_datetime
+        snooze_days:
+          name: Put off by (days)
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 14
+              mode: box
+        chat_id:
+          name: Telegram chat ID
+          description: >-
+            A chat or channel ID (channels start with -100). The message goes out through
+            telegram_bot with the ✅ / 💧 buttons. Leave it empty to use a notify entity instead.
+          default: ""
+          selector:
+            text: {}
+        notify_entity:
+          name: Notify entity (no buttons)
+          description: Used only when there's no chat ID, such as notify.casa_avisos.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: notify
+        language:
+          name: Language
+          default: en
+          selector:
+            select:
+              options:
+                - label: English
+                  value: en
+                - label: Español
+                  value: es
+
+mode: queued
+
+variables:
+  plant_name: !input plant_name
+  watering: !input watering_entity
+  interval: !input interval
+  winter: !input winter_factor
+  days_entity: !input days_entity
+  temp_entity: !input temperature_entity
+  hot: !input hot_temperature
+  cold: !input cold_temperature
+  hum_entity: !input humidity_entity
+  moisture_entity: !input moisture_entity
+  dry: !input moisture_dry
+  wet: !input moisture_wet
+  rain_entity: !input rain_entity
+  weather_entity: !input weather_entity
+  snooze_entity: !input snooze_entity
+  snooze_days: !input snooze_days
+  chat_id: !input chat_id
+  notify_entity: !input notify_entity
+  lang: !input language
+  # callback data: "/cpc_regar <entity>" or "/cpc_agua <entity>" (Telegram allows 64 bytes)
+  pressed: >-
+    {{ (trigger.event.data.data | default('') | string).split(' ') if trigger.id == 'button' else [] }}
+
+triggers:
+  - trigger: time
+    at: !input reminder_time
+    id: daily
+  - trigger: event
+    event_type: telegram_callback
+    id: button
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.id == 'daily' or (pressed | length == 2 and pressed[0] in ['/cpc_regar', '/cpc_agua'] and pressed[1] == watering) }}
+
+actions:
+  - choose:
+      # ── Daily check: the card's countdown, in Jinja ──────────────────────
+      - conditions:
+          - condition: trigger
+            id: daily
+        sequence:
+          - variables:
+              plant: >-
+                {%- macro ts(e) -%}
+                  {%- if not e -%}0
+                  {%- elif e.startswith('input_datetime.') -%}{{ (state_attr(e, 'timestamp') | float(0)) if state_attr(e, 'has_date') != false else 0 }}
+                  {%- else -%}{{ as_timestamp(states(e) | replace(' ', 'T'), 0) }}
+                  {%- endif -%}
+                {%- endmacro -%}
+                {%- macro num(e, attr) -%}
+                  {%- if not e -%}none{%- elif e.startswith('weather.') -%}{{ state_attr(e, attr) }}{%- else -%}{{ states(e) }}{%- endif -%}
+                {%- endmacro -%}
+                {%- set day = 86400 -%}
+                {%- set t_now = as_timestamp(now()) -%}
+                {# heat ×0.75 (×0.6 five degrees over), cold ×1.3 #}
+                {%- set tv = num(temp_entity, 'temperature') -%}
+                {%- set f = 1 -%}
+                {%- if tv | is_number -%}
+                  {%- set tv = tv | float -%}
+                  {%- set f = (0.6 if tv >= hot + 5 else 0.75) if tv >= hot else (1.3 if tv <= cold else 1) -%}
+                {%- endif -%}
+                {# season: 1 in summer … winter_factor in midwinter; flipped in the south, none near the equator #}
+                {%- set lat = state_attr('zone.home', 'latitude') | float(40) -%}
+                {%- set doy = (now() - now().replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)).total_seconds() / day -%}
+                {%- set k = ((1 - cos(2 * pi * (doy - 196 + (182.5 if lat < 0 else 0)) / 365.25)) / 2) ** 2 -%}
+                {%- set amp = [[((lat | abs) - 10) / 25, 0] | max, 1] | min -%}
+                {%- set season = ((1 + (winter - 1) * amp * k) | round(2)) if winter > 1 else 1 -%}
+                {# air humidity #}
+                {%- set hv = num(hum_entity, 'humidity') -%}
+                {%- set hf = 1 -%}
+                {%- if hv | is_number -%}{%- set hf = 0.9 if hv | float < 35 else (1.1 if hv | float > 70 else 1) -%}{%- endif -%}
+                {%- set iv = [1, interval * f * season * hf] | max -%}
+                {# last watering, or rain since #}
+                {%- set last = ts(watering) | float(0) -%}
+                {%- set rain = ts(rain_entity) | float(0) -%}
+                {%- set raining = weather_entity != '' and states(weather_entity) in ['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy', 'hail'] -%}
+                {%- set eff = t_now if raining else [[last, rain if rain <= t_now else 0] | max, t_now] | min -%}
+                {%- set ds = states(days_entity) if days_entity else '' -%}
+                {%- set left = none -%}
+                {%- if ds | is_number -%}{%- set left = ds | float | round(0) | int -%}
+                {%- elif eff > 0 -%}{%- set left = (iv - (t_now - eff) / day - 0.000000001) | round(0, 'ceil') | int -%}
+                {%- endif -%}
+                {# soil moisture has the last word #}
+                {%- set sv = states(moisture_entity) if moisture_entity else '' -%}
+                {%- set soil = '' -%}
+                {%- if sv | is_number and not raining -%}
+                  {%- if sv | float < dry and (left is none or left > 0) -%}{%- set soil, left = 'dry', 0 -%}
+                  {%- elif sv | float >= wet and left is not none and left <= 0 -%}{%- set soil, left = 'moist', 1 -%}
+                  {%- endif -%}
+                {%- endif -%}
+                {# still has water: put off until the snooze helper's date #}
+                {%- set until = ts(snooze_entity) | float(0) -%}
+                {%- set snoozed = false -%}
+                {%- if until > t_now and until > last and not raining -%}
+                  {%- set wait = ((until - t_now) / day - 0.000000001) | round(0, 'ceil') | int -%}
+                  {%- if left is none or left < wait -%}{%- set left, soil, snoozed = wait, '', true -%}{%- endif -%}
+                {%- endif -%}
+                {{ {'left': left, 'soil': soil, 'soil_value': (sv | float(0)) | round(0) | int, 'snoozed': snoozed,
+                    'raining': raining, 'interval': iv | round(2)} }}
+          - condition: template
+            value_template: "{{ plant.left is not none and plant.left <= 0 and not plant.raining }}"
+          - variables:
+              late: "{{ -plant.left }}"
+              message: >-
+                {%- if lang == 'es' -%}
+                  🪴 {{ plant_name }}: {{ 'tierra seca (' ~ plant.soil_value ~ ' %), toca regar' if plant.soil == 'dry'
+                    else 'toca regar (' ~ late ~ (' día' if late == 1 else ' días') ~ ' de retraso)' if late > 0 else 'toca regar hoy' }}.
+                {%- else -%}
+                  🪴 {{ plant_name }}: {{ 'dry soil (' ~ plant.soil_value ~ ' %), time to water' if plant.soil == 'dry'
+                    else 'time to water (' ~ late ~ (' day' if late == 1 else ' days') ~ ' late)' if late > 0 else 'time to water today' }}.
+                {%- endif -%}
+              keyboard: >-
+                {%- set w = [['✅ Regada' if lang == 'es' else '✅ Watered', '/cpc_regar ' ~ watering]] -%}
+                {%- if snooze_entity -%}
+                  {%- set w = w + [[('💧 Aún tiene agua (+' ~ snooze_days ~ ' d)') if lang == 'es' else ('💧 Still has water (+' ~ snooze_days ~ ' d)'), '/cpc_agua ' ~ watering]] -%}
+                {%- endif -%}
+                {{ [w] }}
+          - if:
+              - condition: template
+                value_template: "{{ chat_id | string | trim != '' }}"
+            then:
+              - action: telegram_bot.send_message
+                data:
+                  chat_id: "{{ chat_id | string | trim }}"
+                  message: "{{ message }}"
+                  inline_keyboard: "{{ keyboard }}"
+            else:
+              - condition: template
+                value_template: "{{ notify_entity != '' }}"
+              - action: notify.send_message
+                target:
+                  entity_id: "{{ notify_entity }}"
+                data:
+                  message: "{{ message }}"
+
+      # ── A button was pressed ─────────────────────────────────────────────
+      - conditions:
+          - condition: trigger
+            id: button
+        sequence:
+          - variables:
+              water: "{{ pressed[0] == '/cpc_regar' }}"
+              domain: "{{ watering.split('.')[0] }}"
+              done: >-
+                {%- set es = lang == 'es' -%}
+                {%- if water -%}✅ {{ plant_name }}: {{ 'regada' if es else 'watered' }}.
+                {%- elif snooze_entity -%}💧 {{ plant_name }}: {{ ('aún tiene agua, te lo recuerdo en ' ~ snooze_days ~ ' días') if es else ('still has water, reminding you again in ' ~ snooze_days ~ ' days') }}.
+                {%- else -%}{{ 'Falta el ayudante «aún tiene agua» en la automatización.' if es else 'The automation has no "still has water" helper.' }}
+                {%- endif -%}
+          - choose:
+              - conditions: "{{ water and domain in ['input_button', 'button'] }}"
+                sequence:
+                  - action: "{{ domain }}.press"
+                    target:
+                      entity_id: "{{ watering }}"
+              - conditions: "{{ water and domain == 'input_datetime' }}"
+                sequence:
+                  - action: input_datetime.set_datetime
+                    target:
+                      entity_id: "{{ watering }}"
+                    data:
+                      timestamp: "{{ as_timestamp(now()) | int }}"
+              - conditions: "{{ not water and snooze_entity != '' }}"
+                sequence:
+                  - action: input_datetime.set_datetime
+                    target:
+                      entity_id: "{{ snooze_entity }}"
+                    data:
+                      timestamp: "{{ (as_timestamp(now()) + snooze_days * 86400) | int }}"
+          - action: telegram_bot.answer_callback_query
+            data:
+              callback_query_id: "{{ trigger.event.data.id }}"
+              message: "{{ done }}"
+          - action: telegram_bot.edit_message
+            continue_on_error: true
+            data:
+              chat_id: "{{ trigger.event.data.chat_id }}"
+              message_id: "{{ trigger.event.data.message.message_id }}"
+              message: "{{ done }}"

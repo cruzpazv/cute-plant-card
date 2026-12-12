@@ -120,3 +120,20 @@ test("screen readers get one button for the plant and named yes/no buttons", () 
   assert.equal(card._el.no.attrs["aria-label"], "Todavía no");
   assert.equal(card._el.card.attrs.role, undefined, "the card itself isn't a button around other buttons");
 });
+
+test("💧 in the watering question puts it off by snooze_days", async () => {
+  const api = load();
+  const hass = makeHass({ [E]: ago(9) });
+  const card = mount(api, { entity: E, snooze_entity: "input_datetime.aplazado", snooze_days: 3 }, hass);
+  assert.equal(card._el.later.hidden, false);
+  assert.equal(card._el.later.attrs["aria-label"], "Still has water: remind me in 3 days");
+  card._tap();
+  card.shadowRoot.querySelector(".later").fire("click");
+  await flush();
+  const [dom, svc, data] = hass.calls.at(-1);
+  assert.deepEqual([dom, svc, data.entity_id], ["input_datetime", "set_datetime", "input_datetime.aplazado"]);
+  assert.ok(Math.abs(data.timestamp - (Date.now() / 1000 + 3 * 86400)) < 5);
+  assert.ok(card._el.confirm.hidden, "the question closes");
+  const plain = mount(api, { entity: E }, makeHass({ [E]: ago(9) }));
+  assert.equal(plain._el.later.hidden, true, "no helper, no 💧 button");
+});

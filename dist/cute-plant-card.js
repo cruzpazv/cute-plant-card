@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const TAG = "cute-plant-card";
 const DAY = 864e5;
 const PERENUAL = "https://perenual.com/api/v2";
@@ -466,6 +466,7 @@ const T = {
       in: (n) => `Water in ${n} ${n === 1 ? "day" : "days"}`,
       dry: (v) => `Dry soil (${v}%): time to water!`,
       moist: (v) => `Soil still moist (${v}%): wait a bit`,
+      snoozed: (n) => `Still has water: check again in ${n} ${n === 1 ? "day" : "days"}`,
     },
     why: { hot: "hot", cold: "cold", season: "cool season", dry_air: "dry air", humid_air: "humid air" },
     chip_today: "Today!",
@@ -479,7 +480,9 @@ const T = {
     confirm: "Watered it?",
     yes: "Yes, I watered it",
     no: "Not yet",
+    later: (n) => `Still has water: remind me in ${n} ${n === 1 ? "day" : "days"}`,
     not_waterable: "This entity can't be marked as watered",
+    not_snoozable: "snooze_entity has to be an input_datetime with date and time",
     perenual_error: "Perenual: no data",
     species: {
       auto: "Automatic (from name)", generic: "Generic", monstera: "Monstera", palm: "Palm", pothos: "Pothos / trailing",
@@ -493,6 +496,7 @@ const T = {
       days_entity: "Days-left sensor (optional)", perenual_api_key: "Perenual API key", perenual_query: "Species to look up",
       perenual_id: "Perenual species ID", leaf_color: "Leaves", pot_color: "Pot", flower_color: "Flower",
       show_name: "Show name", show_light: "Show light needs", confirm: "Ask before watering",
+      snooze_entity: "\"Still has water\" helper", snooze_days: "Put off by (days)",
       winter_factor: "Winter: water less (×)", moisture_dry: "Dry soil below (%)", moisture_wet: "Moist soil from (%)",
       device_id: "Sensor device", plant_entity: "Plant entity", sensors: "Sensors", show_bubbles: "Show sensor bubbles", max_bubbles: "Max bubbles",
     },
@@ -505,6 +509,7 @@ const T = {
       device_id: "Every sensor of the device (e.g. a Mi Flora) becomes a bubble.",
       winter_factor: "How much longer to wait in midwinter. Empty: from the plant type (×1.8, palms ×2.5). 1 = the same all year. Follows the hemisphere of your Home Assistant location.",
       moisture_dry: "With a soil moisture sensor, the soil has the last word. Empty: from the plant type.",
+      snooze_entity: "An input_datetime (date and time). Adds a 💧 button to the watering question to put the reminder off while the saucer or reservoir still has water. Shared with the Telegram reminder blueprint.",
     },
   },
   es: {
@@ -517,6 +522,7 @@ const T = {
       in: (n) => `Regar en ${n} ${n === 1 ? "día" : "días"}`,
       dry: (v) => `Tierra seca (${v}%): ¡toca regar!`,
       moist: (v) => `La tierra sigue húmeda (${v}%): espera un poco`,
+      snoozed: (n) => `Aún le queda agua: revisar en ${n} ${n === 1 ? "día" : "días"}`,
     },
     why: { hot: "calor", cold: "frío", season: "época fresca", dry_air: "aire seco", humid_air: "aire húmedo" },
     chip_today: "¡Hoy!",
@@ -530,7 +536,9 @@ const T = {
     confirm: "¿La has regado?",
     yes: "Sí, la he regado",
     no: "Todavía no",
+    later: (n) => `Aún le queda agua: recuérdamelo en ${n} ${n === 1 ? "día" : "días"}`,
     not_waterable: "Esta entidad no se puede marcar como regada",
+    not_snoozable: "snooze_entity tiene que ser un input_datetime con fecha y hora",
     perenual_error: "Perenual: sin datos",
     species: {
       auto: "Automático (por el nombre)", generic: "Genérica", monstera: "Monstera", palm: "Palmera", pothos: "Potus / colgante",
@@ -544,6 +552,7 @@ const T = {
       days_entity: "Sensor de días restantes (opcional)", perenual_api_key: "Clave API de Perenual", perenual_query: "Especie a buscar",
       perenual_id: "ID de especie en Perenual", leaf_color: "Hojas", pot_color: "Maceta", flower_color: "Flor",
       show_name: "Mostrar nombre", show_light: "Mostrar necesidad de luz", confirm: "Confirmar antes de regar",
+      snooze_entity: "Ayudante «aún tiene agua»", snooze_days: "Aplazar (días)",
       winter_factor: "Invierno: regar menos (×)", moisture_dry: "Tierra seca por debajo de (%)", moisture_wet: "Tierra húmeda desde (%)",
       device_id: "Dispositivo sensor", plant_entity: "Entidad plant", sensors: "Sensores", show_bubbles: "Mostrar burbujas de sensores", max_bubbles: "Máximo de burbujas",
     },
@@ -556,6 +565,7 @@ const T = {
       device_id: "Cada sensor del dispositivo (p. ej. un Mi Flora) sale como burbuja.",
       winter_factor: "Cuánto más se espacia el riego en pleno invierno. Vacío: según el tipo de planta (×1.8, palmeras ×2.5). 1 = igual todo el año. Sigue el hemisferio de la ubicación de Home Assistant.",
       moisture_dry: "Con sensor de humedad de la tierra, manda la tierra. Vacío: según el tipo de planta.",
+      snooze_entity: "Un input_datetime (fecha y hora). Añade un botón 💧 a la pregunta de riego para aplazar el aviso mientras al plato o al depósito le quede agua. Es el mismo que usa el blueprint de avisos por Telegram.",
     },
   },
 };
@@ -666,9 +676,10 @@ ha-card.watering .art{animation:hop .5s ease 1.4s}
 .confirm{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:default;
   background:color-mix(in srgb,var(--ha-card-background,var(--card-background-color,#fff)) 82%,transparent);backdrop-filter:blur(2px)}
 .confirm .q{font-size:13px;font-weight:600;color:var(--primary-text-color);text-align:center;padding:0 6px}
-.confirm .btns{display:flex;gap:10px}
+.confirm .btns{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:100%}
 .confirm button{width:34px;height:34px;border:none;border-radius:50%;font-size:17px;font-weight:700;cursor:pointer;line-height:1}
 .confirm .yes{background:var(--success-color,#43a047);color:#fff}
+.confirm .later{background:#d6ecff;color:#1d6fb8;font-size:15px}
 .confirm .no{background:var(--secondary-background-color,#e5e5e5);color:var(--primary-text-color)}
 .spin{transform-box:fill-box;transform-origin:center;animation:spin 14s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -763,10 +774,14 @@ const SCHEMA = (t) => [
     { name: "show_name", selector: { boolean: {} } },
     { name: "show_light", selector: { boolean: {} } },
     { name: "confirm", selector: { boolean: {} } },
+    { type: "grid", name: "", flatten: true, schema: [
+      { name: "snooze_entity", selector: { entity: { domain: "input_datetime" } } },
+      { name: "snooze_days", selector: { number: { min: 1, max: 14, mode: "box" } } },
+    ] },
   ] },
 ];
 
-const DEFAULTS = { species: "auto", outdoor: false, confirm: true, show_name: true, show_light: true, show_bubbles: true, max_bubbles: 4, hot_temperature: 28, cold_temperature: 12 };
+const DEFAULTS = { species: "auto", outdoor: false, confirm: true, show_name: true, show_light: true, show_bubbles: true, max_bubbles: 4, hot_temperature: 28, cold_temperature: 12, snooze_days: 2 };
 
 class CutePlantCard extends HTMLElement {
   static getConfigElement() {
@@ -786,10 +801,10 @@ class CutePlantCard extends HTMLElement {
       <div class="wrap" tabindex="0" role="button"><svg class="art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet"></svg><div class="name"></div><div class="sub"></div></div>
       <div class="top"><div class="badges"></div><div class="bubbles"></div><div class="chip"></div></div>
       <svg class="can" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">${CAN}</svg>
-      <div class="confirm" hidden><div class="q"></div><div class="btns"><button class="yes" type="button">✓</button><button class="no" type="button">✕</button></div></div>
+      <div class="confirm" hidden><div class="q"></div><div class="btns"><button class="yes" type="button">✓</button><button class="later" type="button" hidden>💧</button><button class="no" type="button">✕</button></div></div>
     </ha-card>`;
     const $ = (s) => this.shadowRoot.querySelector(s);
-    this._el = { card: $("ha-card"), wrap: $(".wrap"), yes: $(".yes"), no: $(".no"), art: $(".art"), name: $(".name"), sub: $(".sub"), chip: $(".chip"), badges: $(".badges"), confirm: $(".confirm"), q: $(".q"), bubbles: $(".bubbles") };
+    this._el = { card: $("ha-card"), wrap: $(".wrap"), yes: $(".yes"), no: $(".no"), later: $(".later"), art: $(".art"), name: $(".name"), sub: $(".sub"), chip: $(".chip"), badges: $(".badges"), confirm: $(".confirm"), q: $(".q"), bubbles: $(".bubbles") };
     const bub = $(".bubbles");
     for (const ev of ["pointerdown", "pointerup", "keydown"]) bub.addEventListener(ev, (e) => e.stopPropagation());
     bub.addEventListener("click", (e) => {
@@ -806,6 +821,7 @@ class CutePlantCard extends HTMLElement {
     for (const ev of ["pointerdown", "pointerup", "click", "keydown"]) this._el.confirm.addEventListener(ev, (e) => e.stopPropagation());
     $(".yes").addEventListener("click", () => { this._ask(false); this._water(); });
     $(".no").addEventListener("click", () => this._ask(false));
+    $(".later").addEventListener("click", () => { this._ask(false); this._snooze(); });
     if (typeof ResizeObserver !== "undefined") this._ro = new ResizeObserver(() => this._fitChips());
   }
 
@@ -935,6 +951,14 @@ class CutePlantCard extends HTMLElement {
     if (soilV != null && soilV < moist[0] && (daysLeft == null || daysLeft > 0)) [soil, daysLeft, h] = ["dry", 0, 0];
     else if (soilV != null && soilV >= moist[1] && daysLeft != null && daysLeft <= 0) [soil, daysLeft, h] = ["moist", 1, 0.5];
 
+    // "still has water": put off until the snooze helper's date, if that's later than the last watering
+    const until = this._ts(c.snooze_entity);
+    let snoozed = false;
+    if (until && until > now && (!last || until > last) && !raining) {
+      const wait = Math.ceil((until - now) / DAY - 1e-9);
+      if (daysLeft == null || daysLeft < wait) [daysLeft, h, soil, snoozed] = [wait, Math.max(h, 0.5), null, true];
+    }
+
     let status, mood;
     if (daysLeft == null) [status, mood] = ["unknown", "sleep"];
     else if (raining) [status, mood] = ["rain", "rain"];
@@ -947,7 +971,7 @@ class CutePlantCard extends HTMLElement {
     const d = status === "water" ? 1 : status === "unknown" ? 0.2 : r2(1 - h);
     return {
       sensors: c.show_bubbles === false ? [] : sensors.slice(0, Number(c.max_bubbles) || 4),
-      kind, base: r2(base), interval: r2(interval), factor, season, humid, air, temp, soil, soilV, moist, light: pe?.light || { min: sp.light, max: sp.light },
+      kind, base: r2(base), interval: r2(interval), factor, season, humid, air, temp, soil, soilV, moist, snoozed, until, light: pe?.light || { min: sp.light, max: sp.light },
       last, rainTs, rained, raining, daysLeft, d, status, mood, wet: elapsed != null && elapsed < 0.25 && !raining,
     };
   }
@@ -1001,6 +1025,7 @@ class CutePlantCard extends HTMLElement {
       : r.status === "unknown" ? t.status.unknown
       : r.status === "rain" ? t.status.raining
       : r.soil ? t.status[r.soil](Math.round(r.soilV))
+      : r.snoozed ? t.status.snoozed(r.daysLeft)
       : r.daysLeft < 0 ? t.status.overdue(-r.daysLeft)
       : r.daysLeft === 0 ? t.status.today
       : t.status.in(r.daysLeft);
@@ -1042,6 +1067,10 @@ class CutePlantCard extends HTMLElement {
     el.q.textContent = t.confirm;
     el.yes.setAttribute("aria-label", t.yes);
     el.no.setAttribute("aria-label", t.no);
+    const days = Number(c.snooze_days) || 2;
+    el.later.hidden = !c.snooze_entity;
+    el.later.setAttribute("aria-label", t.later(days));
+    el.later.title = t.later(days);
   }
 
   /* ── perenual ── */
@@ -1110,6 +1139,7 @@ class CutePlantCard extends HTMLElement {
 
   _tap() {
     const a = this._config?.tap_action;
+    if (a?.action === "snooze") return this._snooze();
     if (a && a.action && a.action !== "water") return this._action("tap", a);
     if (this._config.confirm === false) return this._water();
     this._ask(true);
@@ -1118,6 +1148,7 @@ class CutePlantCard extends HTMLElement {
   _hold() {
     const a = this._config.hold_action || { action: "more-info" };
     if (a.action === "water") return this._water();
+    if (a.action === "snooze") return this._snooze();
     this._action("hold", a);
   }
 
@@ -1133,6 +1164,17 @@ class CutePlantCard extends HTMLElement {
     clearTimeout(this._askT);
     this._el.confirm.hidden = !show;
     if (show) this._askT = setTimeout(() => this._ask(false), 6000);
+  }
+
+  /** "Still has water": set the snooze helper to now + snooze_days. */
+  async _snooze() {
+    const id = this._config.snooze_entity, days = Number(this._config.snooze_days) || 2;
+    try {
+      if (!id || !id.startsWith("input_datetime.")) throw new Error(this._t().not_snoozable);
+      await this._hass.callService("input_datetime", "set_datetime", { entity_id: id, timestamp: Math.floor((Date.now() + days * DAY) / 1000) });
+    } catch (e) {
+      this.dispatchEvent(new CustomEvent("hass-notification", { bubbles: true, composed: true, detail: { message: String(e?.message || e) } }));
+    }
   }
 
   async _water() {

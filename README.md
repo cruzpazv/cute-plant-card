@@ -26,6 +26,7 @@ It takes the default size of a 3 × 2 tile in the sections view. Tap the card to
 - **Rain-aware for outdoor plants.** Rain since the last watering resets the countdown, and while the weather entity reports rain the card says there's no need to water.
 - **Season, temperature and humidity aware.** Waterings space out through autumn and winter (following your hemisphere), get closer in hot weather and dry air, and further apart in cold weather and humid air.
 - **Soil moisture sensors have the last word.** With a soil probe, dry soil means "water now" whatever the countdown says, and moist soil makes an overdue plant wait. What counts as dry depends on the plant type: 12 % is thirsty for a fern but fine for a cactus.
+- **Telegram reminders** with an automation blueprint: a daily message while a plant needs water, with ✅ Watered and 💧 Still has water buttons.
 - **Perenual** (optional): looks up the species' watering frequency and light needs, and caches the result for 30 days.
 - Visual editor, English and Spanish UI, light and dark themes, and `prefers-reduced-motion`.
 
@@ -80,6 +81,8 @@ name: Monstera Salón
 | `show_name` | `true` | |
 | `show_light` | `true` | Light-needs badge: ☀ full sun, ⛅ part shade, ☁ shade. |
 | `confirm` | `true` | Ask "Watered it?" before logging. |
+| `snooze_entity` | | An `input_datetime` (date and time) for "still has water": adds a 💧 button to the watering question that puts watering off while the saucer or reservoir still has water. The [Telegram reminder](#telegram-reminders) uses the same helper. |
+| `snooze_days` | `2` | Days that 💧 puts watering off. `tap_action` / `hold_action` can also be `snooze`. |
 | `tap_action` | `water` | Any standard action; `water` is the built-in behaviour. |
 | `hold_action` | `more-info` | Any standard action, or `water`. |
 
@@ -167,6 +170,27 @@ How healthy the plant looks is the fraction of the interval that's left. When th
 
 The temperature comes from `temperature_entity`, else the weather entity, else a temperature sensor chip.
 
+## Telegram reminders
+
+A dashboard card only runs while a dashboard is open, so it can't send reminders itself. The repository ships an automation blueprint that works out the same countdown inside Home Assistant (season, heat and cold, air humidity, rain, soil moisture, "still has water") and sends a Telegram message every day at a set time while the plant needs water.
+
+[![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcruzpazv%2Fcute-plant-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcute-plant-card%2Fwatering_reminder.yaml)
+
+**Before you start:** the Telegram integration has to be set up, with a bot that can write to your chat or channel ([Telegram bot](https://www.home-assistant.io/integrations/telegram_bot/)). For a channel, add the bot as an administrator, and add the channel to the integration's allowed chats so the buttons work.
+
+To find a chat ID, send the bot a message (for a channel, post something in it) and open `https://api.telegram.org/bot<token>/getUpdates` in a browser: it's the `chat.id` in the reply. Chat IDs of people are positive numbers; group and channel IDs are negative, and channel IDs start with `-100`.
+
+1. For each plant, create an **input_datetime** helper with date and time (Settings → Devices & services → Helpers), such as `input_datetime.monstera_still_has_water`, and give it to the card as `snooze_entity`.
+2. Import the blueprint and create one automation per plant. Give it the card's watering entity, the same interval (the plant type's summer figure: generic and monstera 7, palm 3, fern and herb 3, flower 4, snake and succulent 14, cactus 21), the same winter factor, the sensors you use, and the helper.
+3. Set the Telegram chat or channel ID to get the buttons (it goes through `telegram_bot`). Without one, it can send a plain message through a notify entity.
+
+The message reads like "🪴 The monstera: time to water (2 days late)." with two buttons:
+
+- **✅ Watered** logs the watering, as tapping the card does.
+- **💧 Still has water (+2 d)** puts the reminder off: it sets the helper to two days from now, and the card shows "Still has water: check again in 2 days" until then.
+
+The message changes to say what was done. While it's put off, the soil sensor doesn't ask for water either, because the water left in the saucer is what the plant is drinking.
+
 ## Development
 
 `dist/cute-plant-card.js` is the source; there's no build step and no dependencies.
@@ -181,7 +205,7 @@ The temperature comes from `temperature_entity`, else the weather entity, else a
 
 ### En español
 
-Tarjeta con una planta cuqui en su maceta: recién regada está verde, erguida y contenta. Con los días se va apagando, se le caen las hojas, y cuando toca regar pone cara triste; si además hace mucho calor, ojos ✕ ✕, boca en O y un sol. Los sensores de la planta (humedad, temperatura, luz…) salen como chips en la fila de arriba. Tiene 10 tipos de planta y tiene en cuenta la lluvia (en exterior), la temperatura, la época del año (en otoño e invierno se riega menos, según tu hemisferio) y la humedad del aire. Si tienes sensor de humedad de la tierra, manda la tierra: seca = toca regar, húmeda = espera. Con Perenual (opcional) saca cada cuánto hay que regar la especie y cuánta luz necesita. El editor visual está en castellano. Tamaño por defecto: 3 × 2. Toca para registrar un riego; mantén pulsado para ver la entidad.
+Tarjeta con una planta cuqui en su maceta: recién regada está verde, erguida y contenta. Con los días se va apagando, se le caen las hojas, y cuando toca regar pone cara triste; si además hace mucho calor, ojos ✕ ✕, boca en O y un sol. Los sensores de la planta (humedad, temperatura, luz…) salen como chips en la fila de arriba. Tiene 10 tipos de planta y tiene en cuenta la lluvia (en exterior), la temperatura, la época del año (en otoño e invierno se riega menos, según tu hemisferio) y la humedad del aire. Si tienes sensor de humedad de la tierra, manda la tierra: seca = toca regar, húmeda = espera. Con el blueprint incluido te avisa por Telegram cuando toca regar, con botones «✅ Regada» y «💧 Aún tiene agua», que aplaza el aviso unos días (`snooze_entity`). Con Perenual (opcional) saca cada cuánto hay que regar la especie y cuánta luz necesita. El editor visual está en castellano. Tamaño por defecto: 3 × 2. Toca para registrar un riego; mantén pulsado para ver la entidad.
 
 ## License
 

@@ -291,3 +291,29 @@ test("potted palms: every 3 days in summer, about once a week in winter", () => 
   const set = mount(api, { entity: E, species: "palm", winter_factor: 1.2 }, makeHass({ [E]: ago(1) }, { latitude: 40 }));
   assert.equal(set._compute().season, api.seasonFactor(new Date(), 40, 1.2), "winter_factor beats the plant type");
 });
+
+const SN = "input_datetime.monstera_aplazado";
+const until = (days) => ({ state: "x", attributes: { timestamp: (Date.now() + days * 864e5) / 1000, has_date: true, has_time: true } });
+
+test("still has water: the snooze helper puts watering off", () => {
+  const { r, el } = state({ species: "generic", snooze_entity: SN }, { [E]: ago(9), [SN]: until(2) });
+  assert.equal(r.daysLeft, 2);
+  assert.equal(r.status, "ok");
+  assert.equal(r.mood, "ok");
+  assert.equal(el.chip.textContent, "2d");
+  assert.equal(el.sub.textContent, "Still has water: check again in 2 days");
+  const dry = soil(5, { species: "generic", snooze_entity: SN }, ago(9));
+  assert.equal(dry.r.status, "water", "without a snooze, dry soil asks for water");
+  const both = mount(api, { entity: E, species: "generic", sensors: ["sensor.soil"], snooze_entity: SN },
+    makeHass({ [E]: ago(9), [SN]: until(1), "sensor.soil": { state: 5, attributes: { device_class: "moisture" } } }));
+  assert.equal(both._compute().daysLeft, 1, "the snooze beats dry soil (water still in the saucer)");
+});
+
+test("a snooze that ran out, or is older than the last watering, does nothing", () => {
+  assert.equal(state({ species: "generic", snooze_entity: SN }, { [E]: ago(9), [SN]: until(-1) }).r.status, "water");
+  const old = { state: "x", attributes: { timestamp: (Date.now() - 3 * 864e5) / 1000, has_date: true } };
+  assert.equal(state({ species: "generic", snooze_entity: SN }, { [E]: ago(1), [SN]: old }).r.daysLeft, 6);
+  const short = state({ species: "generic", snooze_entity: SN }, { [E]: ago(1), [SN]: until(2) });
+  assert.equal(short.r.daysLeft, 6, "never shortens the countdown");
+  assert.equal(short.el.sub.textContent, "Water in 6 days");
+});

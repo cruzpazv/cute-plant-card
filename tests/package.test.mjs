@@ -74,3 +74,15 @@ test("every plant type is listed in the editor and in the README", () => {
     assert.ok(readme.includes(`\`${kind}\``), kind);
   }
 });
+
+test("the reminder blueprint ships with the card and the README links it", () => {
+  const path = "blueprints/automation/cute-plant-card/watering_reminder.yaml";
+  const bp = read(path);
+  assert.match(bp, /^blueprint:\n/);
+  assert.match(bp, /domain: automation/);
+  assert.ok(bp.includes(`source_url: https://github.com/cruzpazv/cute-plant-card/blob/main/${path}`));
+  for (const k of ["watering_entity", "interval", "winter_factor", "snooze_entity", "chat_id"]) assert.match(bp, new RegExp(`\\b${k}: !input|^\\s+${k}:$`, "m"), k);
+  assert.ok(read("README.md").includes(encodeURIComponent(`https://github.com/cruzpazv/cute-plant-card/blob/main/${path}`)));
+  // the blueprint's countdown uses the same numbers as the card
+  for (const n of ["196", "182.5", "365.25", "0.75", "0.6", "1.3", "0.9", "1.1"]) assert.ok(bp.includes(n), n);
+});
